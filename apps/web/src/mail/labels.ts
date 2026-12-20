@@ -50,13 +50,22 @@ export async function listLabelledEmails(
     .limit(LABEL_PAGE_SIZE + 1)
     .offset(offset);
   const page = rows.slice(0, LABEL_PAGE_SIZE);
-  const listed = await Promise.all(
-    page.map((row) =>
-      readListedEmail(
-        mail,
-        mail.isAggregate ? compositeId(row.mailboxId, row.messageId) : row.messageId,
-      ),
-    ),
+  const listed: Awaited<ReturnType<typeof readListedEmail>>[] = new Array(page.length);
+  const concurrency = Math.min(6, page.length);
+  let cursor = 0;
+  await Promise.all(
+    Array.from({ length: concurrency }, async () => {
+      while (cursor < page.length) {
+        const idx = cursor++;
+        const row = page[idx];
+        if (!row) continue;
+        // oxlint-disable-next-line eslint/no-await-in-loop -- bounded worker pool avoids Gmail/Graph quota bursts
+        listed[idx] = await readListedEmail(
+          mail,
+          mail.isAggregate ? compositeId(row.mailboxId, row.messageId) : row.messageId,
+        );
+      }
+    }),
   );
   return {
     emails: listed

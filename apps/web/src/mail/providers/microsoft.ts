@@ -189,14 +189,16 @@ async function listMessages(
 async function getMessage(accessToken: string, id: string): Promise<Partial<Email>> {
   const msg: Message = await getGraphClient(accessToken)
     .api(`/me/messages/${id}`)
-    .select("id,body,bodyPreview,bccRecipients")
+    .select(
+      "id,conversationId,internetMessageId,subject,body,bodyPreview,from,toRecipients,ccRecipients,bccRecipients,replyTo,receivedDateTime,createdDateTime,isRead,flag,hasAttachments",
+    )
     .get();
 
   const bcc = (msg.bccRecipients ?? [])
     .map((r) => r.emailAddress?.address)
     .filter((address): address is string => !!address);
   return {
-    id: msg.id ?? id,
+    ...msMessageToEmail({ ...msg, id: msg.id ?? id }, "inbox"),
     ...(bcc.length > 0 && { bcc }),
     bodyHtml: msg.body?.contentType === "html" ? (msg.body.content ?? undefined) : undefined,
     bodyText: msg.body?.contentType === "text" ? (msg.body.content ?? undefined) : undefined,

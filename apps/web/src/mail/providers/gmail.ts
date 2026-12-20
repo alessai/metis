@@ -375,16 +375,38 @@ async function getMessage(accessToken: string, id: string): Promise<Partial<Emai
   if (msg.payload) extractParts(msg.payload);
 
   const headers = msg.payload?.headers ?? [];
+  const fromEntry = parseRecipientList(getHeader(headers, "From"))[0];
+  const toEntries = parseRecipientList(getHeader(headers, "To"));
+  const ccEntries = parseRecipientList(getHeader(headers, "Cc"));
   const bcc = parseRecipientList(getHeader(headers, "Bcc")).map((r) => r.email);
   const attachments: Attachment[] = [];
   if (msg.payload) collectAttachments(msg.payload, attachments);
+  const labelIds = msg.labelIds ?? [];
   return {
+    id: msg.id ?? id,
+    threadId: msg.threadId ?? undefined,
+    messageIdHeader: getHeader(headers, "Message-ID") || undefined,
+    references: getHeader(headers, "References") || undefined,
+    replyTo: parseRecipientList(getHeader(headers, "Reply-To")),
+    from: fromEntry?.email ?? "",
+    fromName: fromEntry?.name ?? "",
+    to: toEntries.map((r) => r.email),
+    cc: ccEntries.map((r) => r.email),
+    toRecipients: toEntries,
+    ccRecipients: ccEntries,
+    subject: decodeMimeHeader(getHeader(headers, "Subject")) || "(no subject)",
+    snippet: decodeHTML(msg.snippet ?? ""),
+    date: getHeader(headers, "Date") || undefined,
+    isRead: !labelIds.includes("UNREAD"),
+    isStarred: labelIds.includes("STARRED"),
+    labels: labelIds,
+    provider: "google",
+    folder: folderFromLabels(labelIds),
+    hasAttachments: attachments.length > 0 || isMixedMultipart(getHeader(headers, "Content-Type")),
     bodyHtml,
     bodyText,
     attachments,
-    id,
     ...(bcc.length > 0 && { bcc }),
-    references: getHeader(headers, "References") || undefined,
   };
 }
 
