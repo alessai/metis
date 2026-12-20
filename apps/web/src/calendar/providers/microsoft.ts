@@ -134,8 +134,16 @@ function withZone(value: string | undefined | null, zone: string | undefined | n
   return zone === "UTC" || zone === undefined || zone === null ? `${value}Z` : value;
 }
 
+const METIS_BUSY_EXT_PROP_ID =
+  "String {66f5a359-4659-4830-9070-00047ec6ac6e} Name metisBusyMirror";
+const METIS_BUSY_CATEGORY = "Metis Busy Sync";
+
 function toEvent(raw: GraphEvent, calendarId: string, calendarName?: string): CalendarEvent {
   const meetingUrl = raw.onlineMeeting?.joinUrl ?? raw.onlineMeetingUrl ?? undefined;
+  const extMirror =
+    raw.singleValueExtendedProperties?.find((p) => p.id === METIS_BUSY_EXT_PROP_ID)?.value ??
+    undefined;
+  const hasMirrorCategory = Array.isArray(raw.categories) && raw.categories.includes(METIS_BUSY_CATEGORY);
   return {
     id: raw.id ?? "",
     calendarId,
@@ -160,6 +168,8 @@ function toEvent(raw: GraphEvent, calendarId: string, calendarName?: string): Ca
     conference: conferenceFrom(raw, meetingUrl),
     timeZone: raw.start?.timeZone ?? null,
     updatedAt: raw.lastModifiedDateTime ?? undefined,
+    transparent: raw.showAs === "free",
+    busyMirrorSource: extMirror ?? (hasMirrorCategory ? "unknown" : undefined),
   };
 }
 
@@ -216,6 +226,15 @@ function toGraphBody(draft: EventDraft | EventPatch): Record<string, unknown> {
       type: "required",
     }));
   }
+  if (draft.busyMirror) {
+    body.showAs = "busy";
+    body.sensitivity = "private";
+    body.isReminderOn = false;
+    body.categories = [METIS_BUSY_CATEGORY];
+    body.singleValueExtendedProperties = [
+      { id: METIS_BUSY_EXT_PROP_ID, value: draft.busyMirror.sourceKey },
+    ];
+  }
   return body;
 }
 
@@ -251,7 +270,8 @@ async function listEvents(accessToken: string, opts: ListEventsOptions): Promise
         .api(`/me/calendars/${cal.id}/calendarView`)
         .query({ startDateTime: opts.timeMin, endDateTime: opts.timeMax })
         .top(Math.min(opts.max ?? LIST_PAGE_SIZE, LIST_PAGE_SIZE))
-        .orderby("start/dateTime");
+        .orderby("start/dateTime")
+        .expand(`singleValueExtendedProperties($filter=id eq '${METIS_BUSY_EXT_PROP_ID}')`);
       if (opts.query) request = request.search(`"${opts.query}"`);
       if (opts.fields === "times") request = request.select(TIMES_SELECT);
 

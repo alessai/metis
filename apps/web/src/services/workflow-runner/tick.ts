@@ -1,4 +1,5 @@
 import "server-only";
+import { syncAllWorkspacesBusyMirrors } from "@/calendar/busy-sync";
 import { getInstanceConfig } from "@/config/runtime";
 import type { TickSummary } from "@/workflow/runtime";
 import { runWorkflowTick, type TickOptions } from "@/workflow/tick";
@@ -68,5 +69,10 @@ export async function runTick(
     ...opts,
   });
   reportTick(driver, summary, extra);
+  try {
+    await syncAllWorkspacesBusyMirrors();
+  } catch (err) {
+    console.error("[calendar-busy-sync] tick error:", err);
+  }
   return summary;
 }

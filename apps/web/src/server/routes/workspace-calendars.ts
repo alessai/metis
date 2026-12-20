@@ -10,16 +10,27 @@ import {
   listWorkspaceCalendars,
   setCalendarVisibility,
 } from "@/connections";
+import {
+  getWorkspaceBusySyncStatus,
+  removeAllWorkspaceBusyMirrors,
+  setBusySyncMember,
+  syncWorkspaceBusyMirrors,
+} from "@/calendar/busy-sync";
 import { listProviderCalendars } from "@/ops/calendar";
 
 import { workspaceSession } from "../middlewares/workspace-session";
 import {
   attachCalendarInputSchema,
   attachCalendarOutputSchema,
+  busySyncStatusOutputSchema,
   detachWorkspaceCalendarInputSchema,
   listAttachableCalendarsOutputSchema,
   listProviderCalendarsOutputSchema,
   listWorkspaceCalendarsOutputSchema,
+  removeAllBusyMirrorsOutputSchema,
+  runBusySyncOutputSchema,
+  setBusySyncMemberInputSchema,
+  setBusySyncMemberOutputSchema,
   setCalendarVisibilityInputSchema,
   setCalendarVisibilityOutputSchema,
   successSchema,
@@ -163,5 +174,55 @@ export const workspaceCalendarsRouter = {
         linkId: link.linkId,
         visibleCalendarIds: input.visibleCalendarIds,
       };
+    }),
+
+  busySyncStatus: workspaceSession(workspaceScopeSchema)
+    .output(busySyncStatusOutputSchema)
+    .handler(async ({ context }) => getWorkspaceBusySyncStatus(context.appUser.workspaceId)),
+
+  setBusySyncMember: workspaceSession(setBusySyncMemberInputSchema)
+    .output(setBusySyncMemberOutputSchema)
+    .handler(async ({ input, context }) => {
+      const { appUser } = context;
+      if (appUser.workspaceRole !== "owner" && appUser.workspaceRole !== "admin") {
+        throw new ORPCError("FORBIDDEN", {
+          message: "Only workspace admins can manage cross-calendar Busy sync",
+        });
+      }
+      try {
+        return await setBusySyncMember({
+          workspaceId: appUser.workspaceId,
+          calendarAccountId: input.calendarAccountId,
+          enabled: input.enabled,
+        });
+      } catch (err) {
+        throw new ORPCError("BAD_REQUEST", {
+          message: err instanceof Error ? err.message : "Could not update Busy sync member",
+        });
+      }
+    }),
+
+  runBusySync: workspaceSession(workspaceScopeSchema)
+    .output(runBusySyncOutputSchema)
+    .handler(async ({ context }) => {
+      const { appUser } = context;
+      if (appUser.workspaceRole !== "owner" && appUser.workspaceRole !== "admin") {
+        throw new ORPCError("FORBIDDEN", {
+          message: "Only workspace admins can trigger cross-calendar Busy sync",
+        });
+      }
+      return syncWorkspaceBusyMirrors(appUser.workspaceId);
+    }),
+
+  removeAllBusyMirrors: workspaceSession(workspaceScopeSchema)
+    .output(removeAllBusyMirrorsOutputSchema)
+    .handler(async ({ context }) => {
+      const { appUser } = context;
+      if (appUser.workspaceRole !== "owner" && appUser.workspaceRole !== "admin") {
+        throw new ORPCError("FORBIDDEN", {
+          message: "Only workspace admins can remove Busy mirror events",
+        });
+      }
+      return removeAllWorkspaceBusyMirrors(appUser.workspaceId);
     }),
 };

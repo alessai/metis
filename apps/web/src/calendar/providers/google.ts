@@ -155,6 +155,11 @@ function toEvent(
     conference: conferenceFrom(raw.conferenceData, meetingUrl),
     timeZone: raw.start?.timeZone ?? null,
     updatedAt: raw.updated ?? undefined,
+    transparent: raw.transparency === "transparent",
+    busyMirrorSource:
+      raw.extendedProperties?.private?.metisBusyMirror === "1"
+        ? (raw.extendedProperties.private.metisBusySource ?? "unknown")
+        : undefined,
   };
 }
 
@@ -200,6 +205,17 @@ function toGoogleBody(draft: EventDraft | EventPatch): calendar_v3.Schema$Event 
   }
   if (draft.attendees !== undefined) {
     body.attendees = draft.attendees.map((email) => ({ email }));
+  }
+  if (draft.busyMirror) {
+    body.visibility = "private";
+    body.transparency = "opaque";
+    body.reminders = { useDefault: false, overrides: [] };
+    body.extendedProperties = {
+      private: {
+        metisBusyMirror: "1",
+        metisBusySource: draft.busyMirror.sourceKey,
+      },
+    };
   }
   return body;
 }
@@ -285,7 +301,7 @@ async function createEvent(accessToken: string, draft: EventDraft): Promise<Cale
 
   const res = await getCalendarClient(accessToken).events.insert({
     calendarId,
-    sendUpdates: "all",
+    sendUpdates: draft.busyMirror ? "none" : "all",
     conferenceDataVersion: 1,
     requestBody,
   });
@@ -301,7 +317,7 @@ async function updateEvent(
   const res = await getCalendarClient(accessToken).events.patch({
     calendarId,
     eventId,
-    sendUpdates: "all",
+    sendUpdates: patch.busyMirror ? "none" : "all",
     requestBody: toGoogleBody(patch),
   });
   return toEvent(res.data, calendarId);

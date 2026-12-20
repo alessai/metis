@@ -48,6 +48,8 @@ export interface CalendarEvent {
   conference?: EventConference;
   timeZone?: string | null;
   updatedAt?: string;
+  transparent?: boolean;
+  busyMirrorSource?: string;
   accountId?: string;
   accountSlug?: string;
   accountEmail?: string;
@@ -75,6 +77,7 @@ export interface EventDraft {
   attendees?: string[];
   timeZone?: string;
   addMeeting?: boolean;
+  busyMirror?: { sourceKey: string };
 }
 
 export interface EventPatch {
@@ -86,6 +89,7 @@ export interface EventPatch {
   allDay?: boolean;
   attendees?: string[];
   timeZone?: string;
+  busyMirror?: { sourceKey: string };
 }
 
 export interface ListEventsOptions {

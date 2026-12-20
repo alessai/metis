@@ -40,6 +40,7 @@ import { refreshQuery } from "@/lib/query-client";
 import type { WorkspaceCalendar } from "@/server/schema";
 import { workspaceSettingsPath } from "@/workspace/path";
 
+import { BusySyncCard } from "./busy-sync-card";
 import { CalendarVisibility } from "./calendar-visibility";
 
 export function WorkspaceCalendarsInner() {
@@ -175,6 +176,8 @@ export function WorkspaceCalendarsInner() {
           {decodeURIComponent(errorFromOAuth)}
         </div>
       )}
+
+      <BusySyncCard canManage={isAdmin} />
 
       <div className="mb-3 flex items-center justify-between">
         <div className="text-[10px] uppercase tracking-[1.5px] text-faint">

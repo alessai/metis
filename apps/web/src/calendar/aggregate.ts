@@ -181,10 +181,20 @@ async function eventsAcross(
     events.push(...row.events);
   }
 
-  events.sort((a, b) => millis(a) - millis(b));
+  const accountIdsInView = new Set(accounts.map((a) => a.accountId));
+  const deduped =
+    accounts.length > 1
+      ? events.filter((event) => {
+          if (!event.busyMirrorSource) return true;
+          const sourceAccountId = event.busyMirrorSource.split(":")[0] ?? "";
+          return !accountIdsInView.has(sourceAccountId);
+        })
+      : events;
+
+  deduped.sort((a, b) => millis(a) - millis(b));
 
   return {
-    events,
+    events: deduped,
     calendarErrors: calendarErrors.length ? calendarErrors : undefined,
   };
 }

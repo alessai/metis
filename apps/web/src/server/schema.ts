@@ -944,6 +944,46 @@ export const setCalendarVisibilityOutputSchema = z.object({
   visibleCalendarIds: z.array(z.string()),
 });
 
+export const busySyncStatusOutputSchema = z.object({
+  members: z.array(
+    z.object({
+      calendarAccountId: z.string(),
+      email: z.string(),
+      provider: z.string(),
+      providerCalendarId: z.string().nullable(),
+      enabled: z.boolean(),
+    }),
+  ),
+  mirrorCount: z.number().int().nonnegative(),
+  lastSyncAt: z.string().nullable(),
+  lastError: z.string().nullable(),
+});
+
+export const setBusySyncMemberInputSchema = workspaceScopeSchema.extend({
+  calendarAccountId: z.string().min(1),
+  enabled: z.boolean(),
+});
+
+export const setBusySyncMemberOutputSchema = z.object({
+  providerCalendarId: z.string(),
+  enabled: z.boolean(),
+});
+
+export const runBusySyncOutputSchema = z.object({
+  skippedLocked: z.boolean().optional(),
+  created: z.number().int().nonnegative(),
+  updated: z.number().int().nonnegative(),
+  deleted: z.number().int().nonnegative(),
+  errors: z.array(z.string()),
+  mirrorCount: z.number().int().nonnegative(),
+});
+
+export const removeAllBusyMirrorsOutputSchema = z.object({
+  deleted: z.number().int().nonnegative(),
+  remaining: z.number().int().nonnegative(),
+  errors: z.array(z.string()),
+});
+
 export const providerBookSchema = z.object({
   id: z.string(),
   name: z.string(),
