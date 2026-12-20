@@ -157,6 +157,9 @@ function msMessageToEmail(msg: Message, folder: MailFolder): Email {
   };
 }
 
+const LIST_SELECT =
+  "id,conversationId,internetMessageId,subject,bodyPreview,from,toRecipients,ccRecipients,replyTo,receivedDateTime,createdDateTime,isRead,flag,hasAttachments";
+
 async function listMessages(
   accessToken: string,
   folder: MailFolder,
@@ -165,6 +168,7 @@ async function listMessages(
 ): Promise<MessagesResponse> {
   let request = getGraphClient(accessToken)
     .api(folder === "starred" ? "/me/messages" : `/me/mailFolders/${FOLDER_MAP[folder]}/messages`)
+    .select(LIST_SELECT)
     .top(top)
     .orderby("receivedDateTime desc");
 
@@ -454,6 +458,7 @@ async function searchAst(
     ? client.api(astSearch.cursor)
     : client
         .api(folder ? `/me/mailFolders/${FOLDER_MAP[folder]}/messages` : "/me/messages")
+        .select(LIST_SELECT)
         .search(`"${kql}"`)
         .top(SEARCH_PAGE_SIZE);
   const data: MessagePage = await request.get();
@@ -474,6 +479,7 @@ function endpointFolder(query: AstSearch<Email>["query"]): MailFolder | null {
 async function search(accessToken: string, query: string, top = 20): Promise<MessagesResponse> {
   const data: MessagePage = await getGraphClient(accessToken)
     .api("/me/messages")
+    .select(LIST_SELECT)
     .search(`"${query.replaceAll('"', '\\"')}"`)
     .top(top)
     .get();
