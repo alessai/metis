@@ -31,8 +31,21 @@ export function gmailMail(accessToken: string): MailAdapter {
       starMessage,
       markRead,
       batchMarkRead: async (token, ids, read) => {
-        // oxlint-disable-next-line eslint/no-await-in-loop -- one request at a time stays inside Gmail's per-user rate limit for large selections
-        for (const id of ids) await markRead(token, id, read);
+        if (ids.length === 0) return;
+        const gmail = getGmailClient(token);
+        for (let i = 0; i < ids.length; i += 1000) {
+          // oxlint-disable-next-line eslint/no-await-in-loop -- batches of the API's 1000-id maximum run in order
+          await withGmailRetry(() =>
+            gmail.users.messages.batchModify({
+              userId: "me",
+              requestBody: {
+                ids: ids.slice(i, i + 1000),
+                addLabelIds: read ? [] : ["UNREAD"],
+                removeLabelIds: read ? ["UNREAD"] : [],
+              },
+            }),
+          );
+        }
       },
       search,
       searchAst,
@@ -59,6 +72,60 @@ function getGmailClient(accessToken: string) {
   const client = new auth.OAuth2();
   client.setCredentials({ access_token: accessToken });
   return gmailApi({ version: "v1", auth: client });
+}
+
+const GMAIL_META_CONCURRENCY = 6;
+const GMAIL_MAX_RETRIES = 4;
+
+interface TokenQueue {
+  active: number;
+  waiters: (() => void)[];
+}
+
+const gmailTokenQueues = new Map<string, TokenQueue>();
+
+function isGmailQuotaError(err: unknown): boolean {
+  const status = errorStatus(err);
+  if (status === 429) return true;
+  if (status !== 403) return false;
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  return /quota|rate\s*limit|userRateLimitExceeded|rateLimitExceeded/i.test(msg);
+}
+
+async function withGmailRetry<T>(fn: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (!isGmailQuotaError(err) || attempt >= GMAIL_MAX_RETRIES) throw err;
+      const delayMs = 500 * 2 ** attempt + Math.floor(Math.random() * 250);
+      // oxlint-disable-next-line eslint/no-await-in-loop -- exponential backoff between quota retries
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+}
+
+async function runGmailPaced<T>(accessToken: string, fn: () => Promise<T>): Promise<T> {
+  let queue = gmailTokenQueues.get(accessToken);
+  if (!queue) {
+    queue = { active: 0, waiters: [] };
+    gmailTokenQueues.set(accessToken, queue);
+  }
+  if (queue.active >= GMAIL_META_CONCURRENCY) {
+    await new Promise<void>((resolve) => queue.waiters.push(resolve));
+  }
+  queue.active += 1;
+  try {
+    return await withGmailRetry(fn);
+  } finally {
+    queue.active -= 1;
+    const next = queue.waiters.shift();
+    if (next) {
+      next();
+    } else if (queue.active === 0) {
+      gmailTokenQueues.delete(accessToken);
+    }
+  }
 }
 
 const LABEL_MAP: Record<MailFolder, string> = {
@@ -238,7 +305,7 @@ async function listPage(
   folder: MailFolder | null,
 ): Promise<MessagesResponse> {
   const gmail = getGmailClient(accessToken);
-  const listRes = await gmail.users.messages.list(params);
+  const listRes = await withGmailRetry(() => gmail.users.messages.list(params));
   const messages = listRes.data.messages ?? [];
 
   if (messages.length === 0) {
@@ -250,23 +317,25 @@ async function listPage(
 
   const detailed = await Promise.all(
     messages.map((m) =>
-      gmail.users.messages.get({
-        userId: "me",
-        // oxlint-disable-next-line typescript/no-non-null-assertion --googleapis types Message.id as nullable for request bodies, but messages.list responses always populate it.
-        id: m.id!,
-        format: "metadata",
-        metadataHeaders: [
-          "From",
-          "To",
-          "Cc",
-          "Reply-To",
-          "Subject",
-          "Date",
-          "Message-ID",
-          "References",
-          "Content-Type",
-        ],
-      }),
+      runGmailPaced(accessToken, () =>
+        gmail.users.messages.get({
+          userId: "me",
+          // oxlint-disable-next-line typescript/no-non-null-assertion --googleapis types Message.id as nullable for request bodies, but messages.list responses always populate it.
+          id: m.id!,
+          format: "metadata",
+          metadataHeaders: [
+            "From",
+            "To",
+            "Cc",
+            "Reply-To",
+            "Subject",
+            "Date",
+            "Message-ID",
+            "References",
+            "Content-Type",
+          ],
+        }),
+      ),
     ),
   );
 
@@ -669,24 +738,28 @@ async function search(
   maxResults = 20,
 ): Promise<MessagesResponse> {
   const gmail = getGmailClient(accessToken);
-  const listRes = await gmail.users.messages.list({
-    userId: "me",
-    q: query,
-    maxResults,
-  });
+  const listRes = await withGmailRetry(() =>
+    gmail.users.messages.list({
+      userId: "me",
+      q: query,
+      maxResults,
+    }),
+  );
   const messages = listRes.data.messages ?? [];
 
   if (messages.length === 0) return { emails: [] };
 
   const detailed = await Promise.all(
     messages.map((m) =>
-      gmail.users.messages.get({
-        userId: "me",
-        // oxlint-disable-next-line typescript/no-non-null-assertion --googleapis types Message.id as nullable for request bodies, but messages.list responses always populate it.
-        id: m.id!,
-        format: "metadata",
-        metadataHeaders: ["From", "To", "Reply-To", "Subject", "Date", "Message-ID", "References"],
-      }),
+      runGmailPaced(accessToken, () =>
+        gmail.users.messages.get({
+          userId: "me",
+          // oxlint-disable-next-line typescript/no-non-null-assertion --googleapis types Message.id as nullable for request bodies, but messages.list responses always populate it.
+          id: m.id!,
+          format: "metadata",
+          metadataHeaders: ["From", "To", "Reply-To", "Subject", "Date", "Message-ID", "References"],
+        }),
+      ),
     ),
   );
 
