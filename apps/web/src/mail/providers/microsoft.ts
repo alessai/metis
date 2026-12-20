@@ -315,15 +315,22 @@ async function sendMessage(
   return { id: null };
 }
 
+function messageTimestamp(msg: Message): number {
+  const ts = Date.parse(msg.receivedDateTime ?? "");
+  return Number.isNaN(ts) ? 0 : ts;
+}
+
 async function getThread(accessToken: string, conversationId: string): Promise<Email[]> {
+  // Graph rejects combining $filter on conversationId with $orderby on receivedDateTime (InefficientFilter).
+  const escapedId = conversationId.replaceAll("'", "''");
   const data: MessagePage = await getGraphClient(accessToken)
     .api("/me/messages")
-    .filter(`conversationId eq '${conversationId}'`)
-    .orderby("receivedDateTime asc")
+    .filter(`conversationId eq '${escapedId}'`)
     .top(50)
     .get();
 
-  return (data.value ?? []).map((m) => msMessageToEmail(m, "inbox"));
+  const sorted = [...(data.value ?? [])].sort((a, b) => messageTimestamp(a) - messageTimestamp(b));
+  return sorted.map((m) => msMessageToEmail(m, "inbox"));
 }
 
 async function getHeaders(
