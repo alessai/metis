@@ -98,6 +98,7 @@ import { orpc, rpc } from "@/lib/orpc";
 import { formatBytes, formatRelativeDate } from "@/lib/utils";
 import { customLabelMark, LABEL_OPTIONS } from "@/mail/label-meta";
 import { showLabelUndo } from "@/mail/label-undo";
+import { refreshUnreadCounts } from "@/mail/mail-cache";
 import {
   mutedThreads,
   readLater,
@@ -263,6 +264,7 @@ export function EmailDetail() {
           ids: [target.id],
           read: true,
         });
+        refreshUnreadCounts();
       } catch {}
     }
   }

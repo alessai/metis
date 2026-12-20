@@ -58,6 +58,7 @@ export function microsoftMail(accessToken: string): MailAdapter {
       listAttachments,
       downloadAttachment,
       changes,
+      getInboxUnreadCount,
     },
     accessToken,
   );
@@ -569,4 +570,16 @@ async function downloadAttachment(
     .responseType(ResponseType.ARRAYBUFFER)
     .get();
   return { buffer: Buffer.from(bytes) };
+}
+
+async function getInboxUnreadCount(accessToken: string): Promise<number | null> {
+  const data = (await getGraphClient(accessToken)
+    .api("/me/mailFolders/inbox")
+    .select("unreadItemCount")
+    .get()) as { unreadItemCount?: unknown };
+  return typeof data.unreadItemCount === "number" &&
+    Number.isFinite(data.unreadItemCount) &&
+    data.unreadItemCount >= 0
+    ? data.unreadItemCount
+    : null;
 }

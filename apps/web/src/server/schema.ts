@@ -944,6 +944,7 @@ export const setCalendarVisibilityOutputSchema = z.object({
   visibleCalendarIds: z.array(z.string()),
 });
 
+
 export const providerBookSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -3545,6 +3546,11 @@ export const listMessagesOutputSchema = z.object({
   nextPageToken: z.string().optional(),
   total: z.number().optional(),
   mailboxErrors: z.array(mailboxErrorSchema).optional(),
+});
+
+export const unreadCountsOutputSchema = z.object({
+  total: z.number().int().nonnegative(),
+  mailboxes: z.record(z.string(), z.number().int().nonnegative().nullable()),
 });
 
 export const getMessageInputSchema = mailboxScopeSchema.extend({

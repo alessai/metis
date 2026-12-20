@@ -45,10 +45,11 @@ import {
 import { useMailboxScope, useWorkspacePath } from "@/hooks/use-workspace-path";
 import { orpc, rpc } from "@/lib/orpc";
 import { customLabelMark, LABEL_OPTIONS } from "@/mail/label-meta";
+import { useWorkspaceUnreadCounts } from "@/mail/mail-cache";
 import type { ScheduledSendItem } from "@/server/schema";
 import { useComposeStore } from "@/store/compose-store";
 import type { LabelColor, MailFolder } from "@/types/mail";
-import { mailPath, workspaceRootPath } from "@/workspace/path";
+import { ALL_MAILBOXES_SLUG, mailPath, workspaceRootPath } from "@/workspace/path";
 
 import { LabelForm } from "./label-form";
 import { MailboxSwitcher } from "./mailbox-switcher";
@@ -91,6 +92,13 @@ export function Sidebar() {
 
   const openCompose = useComposeStore((s) => s.open);
   const customLabels = useCustomLabels();
+  const unreadCounts = useWorkspaceUnreadCounts(workspaceSlug);
+  const inboxUnread =
+    mailboxSlug === ALL_MAILBOXES_SLUG
+      ? (unreadCounts?.total ?? null)
+      : mailboxSlug
+        ? (unreadCounts?.mailboxes[mailboxSlug] ?? null)
+        : null;
   const scheduledCount =
     useQuery(
       rpc.mail.scheduledSend.list.queryOptions({
@@ -154,6 +162,7 @@ export function Sidebar() {
             label={label}
             icon={<Icon className="h-3.75 w-3.75 opacity-80" strokeWidth={1.8} />}
             active={currentFolder === f && !activeLabel}
+            count={f === "inbox" && inboxUnread !== null && inboxUnread > 0 ? inboxUnread : undefined}
             href={leafHref(f)}
           />
         ))}

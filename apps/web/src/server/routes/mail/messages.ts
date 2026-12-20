@@ -10,7 +10,9 @@ import {
 } from "@/mail/cache";
 import { seedProviderLabels } from "@/mail/labels";
 import { rawText } from "@/mail/raw";
-import { forSender, type MailSession, mailboxIds, scopeMessage } from "@/mail/session";
+import { forSender, type MailSession, mailboxIds, mailSessionFor, scopeMessage } from "@/mail/session";
+import { getWorkspaceUnreadCounts, invalidateMailboxUnreadCounts } from "@/mail/unread";
+import { ALL_MAILBOXES_SLUG } from "@/workspace/path";
 import {
   cancelMessageSnooze,
   listMessagesInState,
@@ -34,6 +36,7 @@ import {
   trashFolder,
 } from "@/ops/mail";
 import { mailSession } from "@/server/middlewares/mail-session";
+import { workspaceSession } from "@/server/middlewares/workspace-session";
 import {
   bulkDeleteInputSchema,
   bulkDeleteOutputSchema,
@@ -58,6 +61,8 @@ import {
   snoozeMessageOutputSchema,
   starMessageInputSchema,
   successSchema,
+  unreadCountsOutputSchema,
+  workspaceScopeSchema,
 } from "@/server/schema";
 import { RateLimitedError, rateLimit } from "@/services/rate-limit";
 import { RATE_LIMITS } from "@/services/rate-limits";
@@ -185,6 +190,7 @@ export const messagesRouter = {
       try {
         await trash(mailHandleOf(mail), [input.id]);
         await deleteCachedMessage(scopeMessage(mail, input.id));
+        await invalidateMailboxUnreadCounts(mailboxIds(mail));
         return { success: true as const };
       } catch (err) {
         throw adapterError(err);
@@ -270,6 +276,7 @@ export const messagesRouter = {
 
       try {
         await markRead(mailHandleOf(mail), input.ids, input.read);
+        await invalidateMailboxUnreadCounts(mailboxIds(mail));
         return { success: true as const, updated: input.ids.length };
       } catch (err) {
         throw adapterError(err);
@@ -302,6 +309,7 @@ export const messagesRouter = {
           input.deleteAll && input.folder
             ? await trashFolder(handle, input.folder)
             : await trash(handle, input.ids ?? []);
+        await invalidateMailboxUnreadCounts(mailboxIds(mail));
         return { success: true as const, deleted: ids.length };
       } catch (err) {
         throw adapterError(err);
@@ -315,6 +323,7 @@ export const messagesRouter = {
 
       try {
         await archive(mailHandleOf(mail), input.id);
+        await invalidateMailboxUnreadCounts(mailboxIds(mail));
         return { success: true as const };
       } catch (err) {
         throw adapterError(err);
@@ -328,6 +337,7 @@ export const messagesRouter = {
 
       try {
         await restore(mailHandleOf(mail), input.id);
+        await invalidateMailboxUnreadCounts(mailboxIds(mail));
         return { success: true as const };
       } catch (err) {
         throw adapterError(err);
@@ -399,4 +409,12 @@ export const messagesRouter = {
     .handler(async ({ context }) => ({
       emails: await listSnoozedEmails(context.mail),
     })),
+
+  unreadCounts: workspaceSession(workspaceScopeSchema)
+    .output(unreadCountsOutputSchema)
+    .handler(async ({ context }) => {
+      const mail = await mailSessionFor(context.appUser, ALL_MAILBOXES_SLUG);
+      if (!mail) return { total: 0, mailboxes: {} };
+      return getWorkspaceUnreadCounts(mail.mailboxes);
+    }),
 };

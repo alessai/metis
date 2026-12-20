@@ -64,11 +64,13 @@ import {
   refreshMailListHead,
   refreshMailSearch,
   refreshReadLaterList,
+  refreshUnreadCounts,
   setCachedLabels,
   useEmailSource,
   useMailLabels,
   useMutedThreadIds,
   useSummaryPreviews,
+  useWorkspaceUnreadCounts,
 } from "@/mail/mail-cache";
 import { mailboxChipStyle } from "@/mail/mailbox-color";
 import type { SummaryCard } from "@/mail/summary-catalog";
@@ -357,6 +359,7 @@ export function EmailList({ folder, view }: EmailListProps) {
           ids: [email.id],
           read: true,
         });
+        refreshUnreadCounts();
       } catch {}
     }
   }
@@ -401,8 +404,16 @@ export function EmailList({ folder, view }: EmailListProps) {
     }
     clearSelected();
     await orpc.mail.messages.markRead({ ...scope, ids, read });
+    refreshUnreadCounts();
   }
 
+  const unreadCounts = useWorkspaceUnreadCounts(scope.workspaceSlug);
+  const inboxUnread =
+    folder === "inbox" && !readLaterMode
+      ? scope.mailboxSlug === ALL_MAILBOXES_SLUG
+        ? (unreadCounts?.total ?? null)
+        : (unreadCounts?.mailboxes[scope.mailboxSlug] ?? null)
+      : null;
   const folderLabel = readLaterMode
     ? "Read later"
     : folder.charAt(0).toUpperCase() + folder.slice(1);
@@ -554,29 +565,36 @@ export function EmailList({ folder, view }: EmailListProps) {
           </Button>
         </div>
       ) : readLaterMode ? null : (
-        <div
-          className="flex shrink-0 gap-0.5 overflow-x-auto border-b border-border-soft px-4.5 pt-2 scrollbar-none [&::-webkit-scrollbar]:hidden"
-          role="tablist"
-        >
-          {TABS.map((tab) => {
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  "-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 pb-2 pt-1.5 text-xs transition-colors",
-                  active ? "border-primary text-primary" : "border-transparent text-faint",
-                )}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-          <div className="ml-auto pb-1 text-xs text-faint">{visibleEmails.length}</div>
+        <div className="flex shrink-0 items-center border-b border-border-soft pt-2">
+          <div
+            className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto pl-4.5 pr-2 scrollbar-none [&::-webkit-scrollbar]:hidden"
+            role="tablist"
+          >
+            {TABS.map((tab) => {
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={cn(
+                    "-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 pb-2 pt-1.5 text-xs transition-colors",
+                    active ? "border-primary text-primary" : "border-transparent text-faint",
+                  )}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5 border-l border-border-soft pl-3 pr-4.5 pb-1.5 text-xs tabular-nums text-faint">
+            {inboxUnread !== null && inboxUnread > 0 && (
+              <span className="font-medium text-primary">{inboxUnread} unread</span>
+            )}
+            <span>{visibleEmails.length}</span>
+          </div>
         </div>
       )}
 

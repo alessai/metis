@@ -20,6 +20,7 @@ import { useConnectServers } from "@/components/connect-servers-context";
 import { RESOURCE_PROVIDER_META, serverMeta } from "@/components/provider-meta";
 import { useWorkspacePath, useWorkspaceSlug } from "@/hooks/use-workspace-path";
 import { rpc } from "@/lib/orpc";
+import { useWorkspaceUnreadCounts } from "@/mail/mail-cache";
 import { mailboxMarkColor } from "@/mail/mailbox-color";
 import type { WorkspaceMailbox } from "@/server/schema";
 import { ALL_MAILBOXES_SLUG, mailPath, workspaceSettingsPath } from "@/workspace/path";
@@ -67,6 +68,7 @@ export function MailboxSwitcher() {
   const mailboxes: WorkspaceMailbox[] | null =
     useQuery(rpc.workspaceMailboxes.list.queryOptions({ input: { workspaceSlug } })).data
       ?.mailboxes ?? null;
+  const unreadCounts = useWorkspaceUnreadCounts(workspaceSlug);
 
   if (!mailboxes) {
     return (
@@ -104,6 +106,11 @@ export function MailboxSwitcher() {
                     {mailboxes.length} {mailboxes.length === 1 ? "mailbox" : "mailboxes"}
                   </div>
                 </div>
+                {unreadCounts && unreadCounts.total > 0 && (
+                  <span className="shrink-0 rounded-full bg-brand-soft px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-primary">
+                    {unreadCounts.total}
+                  </span>
+                )}
                 <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-faint" strokeWidth={2.1} />
               </>
             ) : active && activeMeta ? (
@@ -124,6 +131,11 @@ export function MailboxSwitcher() {
                   label={activeMeta.label}
                   server={active.server}
                 />
+                {active.slug && (unreadCounts?.mailboxes[active.slug] ?? 0) > 0 && (
+                  <span className="shrink-0 rounded-full bg-brand-soft px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-primary">
+                    {unreadCounts?.mailboxes[active.slug]}
+                  </span>
+                )}
                 <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 text-faint" strokeWidth={2.1} />
               </>
             ) : (
@@ -151,6 +163,11 @@ export function MailboxSwitcher() {
                   Every mailbox in this workspace
                 </div>
               </div>
+              {unreadCounts && unreadCounts.total > 0 && (
+                <span className="shrink-0 rounded-full bg-active px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground">
+                  {unreadCounts.total}
+                </span>
+              )}
               {isAll && <Check className="h-3.5 w-3.5 shrink-0 text-primary" strokeWidth={2.1} />}
             </DropdownMenuItem>
           )}
@@ -183,6 +200,11 @@ export function MailboxSwitcher() {
                     label={meta.label}
                     server={box.server}
                   />
+                  {box.slug && (unreadCounts?.mailboxes[box.slug] ?? 0) > 0 && (
+                    <span className="ml-auto shrink-0 rounded-full bg-active px-1.5 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground">
+                      {unreadCounts?.mailboxes[box.slug]}
+                    </span>
+                  )}
                   {isActive && (
                     <Check className="h-3.5 w-3.5 shrink-0 text-primary" strokeWidth={2.1} />
                   )}

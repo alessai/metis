@@ -50,6 +50,7 @@ export function gmailMail(accessToken: string): MailAdapter {
       listAttachments,
       downloadAttachment,
       changes,
+      getInboxUnreadCount,
     },
     accessToken,
   );
@@ -809,4 +810,11 @@ async function downloadAttachment(
   return {
     buffer: Buffer.from(data.replace(/-/g, "+").replace(/_/g, "/"), "base64"),
   };
+}
+
+async function getInboxUnreadCount(accessToken: string): Promise<number | null> {
+  const gmail = getGmailClient(accessToken);
+  const res = await gmail.users.labels.get({ userId: "me", id: "INBOX" });
+  const count = res.data.messagesUnread;
+  return typeof count === "number" && Number.isFinite(count) && count >= 0 ? count : null;
 }

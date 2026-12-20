@@ -52,6 +52,7 @@ export interface MailAdapter {
     attachmentId: string,
   ): Promise<{ buffer: Buffer; mimeType?: string } | null>;
   changes?(folder: MailFolder, cursor: string | null): Promise<MailChanges | null>;
+  getInboxUnreadCount?(): Promise<number | null>;
   listSince?(
     folder: MailFolder,
     since: Date,
