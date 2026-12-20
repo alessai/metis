@@ -40,6 +40,8 @@ import { toast } from "sonner";
 import { meetingAddress } from "@/calendar/conference";
 import { eventEnd, eventStart, formatEventTime } from "@/calendar/layout";
 import { CopyButton } from "@/components/copy-button";
+import { LinkedText } from "@/components/linked-text";
+import { isSafeHttpUrl } from "@/lib/linkify";
 import { useWorkspaceScope } from "@/hooks/use-workspace-path";
 import { orpc } from "@/lib/orpc";
 import { getInitials } from "@/lib/utils";
@@ -244,9 +246,27 @@ export function EventPopover() {
 
             {event.location && (
               <Row icon={MapPin}>
-                <span className="wrap-break-word text-[13px] text-muted-foreground">
-                  {event.location}
-                </span>
+                {isSafeHttpUrl(event.location.trim()) ? (
+                  <div className="flex min-w-0 items-center gap-1">
+                    <a
+                      href={event.location.trim()}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-w-0 wrap-break-word text-[13px] text-primary underline-offset-2 hover:underline"
+                    >
+                      {event.location.trim()}
+                    </a>
+                    <CopyButton
+                      value={event.location.trim()}
+                      label="Copy location link"
+                      className="-my-1 size-6 shrink-0"
+                    />
+                  </div>
+                ) : (
+                  <span className="wrap-break-word text-[13px] text-muted-foreground">
+                    <LinkedText text={event.location} />
+                  </span>
+                )}
               </Row>
             )}
 
@@ -286,7 +306,7 @@ export function EventPopover() {
 
             {event.description && (
               <p className="min-w-0 wrap-break-word whitespace-pre-wrap text-[13px] text-muted-foreground">
-                {event.description.slice(0, 600)}
+                <LinkedText text={event.description.slice(0, 4000)} />
               </p>
             )}
 
