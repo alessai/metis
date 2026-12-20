@@ -22,6 +22,13 @@ const nextConfig: NextConfig = {
     "libsql",
     "ssh2",
     "ssh2-sftp-client",
+    "@simplewebauthn/server",
+    "@peculiar/asn1-schema",
+    "@peculiar/asn1-ecc",
+    "@peculiar/asn1-rsa",
+    "@peculiar/asn1-x509",
+    "@peculiar/asn1-android",
+    "@peculiar/x509",
   ],
   outputFileTracingIncludes: {
     "/**": [
