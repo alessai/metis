@@ -1,4 +1,4 @@
-import { auth, gmail as gmailApi } from "@googleapis/gmail";
+import { auth, gmail as gmailApi, type gmail_v1 } from "@googleapis/gmail";
 import { decodeHTML } from "entities";
 
 import { bind } from "@/lib/bind";
@@ -18,6 +18,7 @@ import {
 } from "@/types/mail";
 
 import type { MailAdapter, MailChanges } from "../adapter";
+import { fetchGmailMetadataBatch, GMAIL_METADATA_HEADERS } from "./gmail-batch";
 import { isMixedMultipart, type MessageHeaders, pickHeaders } from "../headers";
 import { decodeMimeHeader, parseRecipientList } from "../recipients";
 
@@ -248,57 +249,91 @@ async function listPage(
     };
   }
 
-  const detailed = await Promise.all(
-    messages.map((m) =>
-      gmail.users.messages.get({
-        userId: "me",
-        // oxlint-disable-next-line typescript/no-non-null-assertion --googleapis types Message.id as nullable for request bodies, but messages.list responses always populate it.
-        id: m.id!,
-        format: "metadata",
-        metadataHeaders: [
-          "From",
-          "To",
-          "Cc",
-          "Reply-To",
-          "Subject",
-          "Date",
-          "Message-ID",
-          "References",
-          "Content-Type",
-        ],
-      }),
-    ),
+  const ids = messages
+    .map((m) => m.id)
+    .filter((id): id is string => typeof id === "string" && id.length > 0);
+  const byId = new Map<string, gmail_v1.Schema$Message>();
+  const toFallback: string[] = [];
+
+  const BATCH_CHUNK = 25;
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += BATCH_CHUNK) {
+    chunks.push(ids.slice(i, i + BATCH_CHUNK));
+  }
+
+  const batchResults = await Promise.all(
+    chunks.map(async (chunk) => {
+      try {
+        const res = await fetchGmailMetadataBatch(accessToken, chunk);
+        return { chunk, res };
+      } catch {
+        return { chunk, res: null };
+      }
+    }),
   );
 
-  const emails: Email[] = detailed.map((res) => {
-    const msg = res.data;
+  for (const { chunk, res } of batchResults) {
+    if (!res) {
+      toFallback.push(...chunk);
+      continue;
+    }
+    for (const part of res) {
+      if (part.message) {
+        byId.set(part.id, part.message);
+      } else if (part.retryable) {
+        toFallback.push(part.id);
+      }
+    }
+  }
+
+  if (toFallback.length > 0) {
+    const retried = await Promise.all(
+      toFallback.map((id) =>
+        gmail.users.messages.get({
+          userId: "me",
+          id,
+          format: "metadata",
+          metadataHeaders: [...GMAIL_METADATA_HEADERS],
+        }),
+      ),
+    );
+    for (const r of retried) {
+      if (r.data.id) byId.set(r.data.id, r.data);
+    }
+  }
+
+  const emails: Email[] = ids.flatMap((id) => {
+    const msg = byId.get(id);
+    if (!msg) return [];
     const headers = msg.payload?.headers ?? [];
     const fromEntry = parseRecipientList(getHeader(headers, "From"))[0];
     const toEntries = parseRecipientList(getHeader(headers, "To"));
     const ccEntries = parseRecipientList(getHeader(headers, "Cc"));
-    return {
-      messageIdHeader: getHeader(headers, "Message-ID") || undefined,
-      references: getHeader(headers, "References") || undefined,
-      replyTo: parseRecipientList(getHeader(headers, "Reply-To")),
-      // oxlint-disable-next-line typescript/no-non-null-assertion --googleapis types Message.id as nullable for request bodies, but messages.get / threads.get responses always populate it.
-      id: msg.id!,
-      threadId: msg.threadId ?? undefined,
-      from: fromEntry?.email ?? "",
-      fromName: fromEntry?.name ?? "",
-      to: toEntries.map((r) => r.email),
-      cc: ccEntries.map((r) => r.email),
-      toRecipients: toEntries,
-      ccRecipients: ccEntries,
-      subject: decodeMimeHeader(getHeader(headers, "Subject")) || "(no subject)",
-      snippet: decodeHTML(msg.snippet ?? ""),
-      date: getHeader(headers, "Date"),
-      isRead: !(msg.labelIds ?? []).includes("UNREAD"),
-      isStarred: (msg.labelIds ?? []).includes("STARRED"),
-      labels: msg.labelIds ?? [],
-      provider: "google",
-      folder: folder ?? folderFromLabels(msg.labelIds ?? []),
-      hasAttachments: isMixedMultipart(getHeader(headers, "Content-Type")),
-    };
+    return [
+      {
+        messageIdHeader: getHeader(headers, "Message-ID") || undefined,
+        references: getHeader(headers, "References") || undefined,
+        replyTo: parseRecipientList(getHeader(headers, "Reply-To")),
+        // oxlint-disable-next-line typescript/no-non-null-assertion --googleapis types Message.id as nullable for request bodies, but messages.get / threads.get responses always populate it.
+        id: msg.id!,
+        threadId: msg.threadId ?? undefined,
+        from: fromEntry?.email ?? "",
+        fromName: fromEntry?.name ?? "",
+        to: toEntries.map((r) => r.email),
+        cc: ccEntries.map((r) => r.email),
+        toRecipients: toEntries,
+        ccRecipients: ccEntries,
+        subject: decodeMimeHeader(getHeader(headers, "Subject")) || "(no subject)",
+        snippet: decodeHTML(msg.snippet ?? ""),
+        date: getHeader(headers, "Date"),
+        isRead: !(msg.labelIds ?? []).includes("UNREAD"),
+        isStarred: (msg.labelIds ?? []).includes("STARRED"),
+        labels: msg.labelIds ?? [],
+        provider: "google",
+        folder: folder ?? folderFromLabels(msg.labelIds ?? []),
+        hasAttachments: isMixedMultipart(getHeader(headers, "Content-Type")),
+      },
+    ];
   });
 
   return {

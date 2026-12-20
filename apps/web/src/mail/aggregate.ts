@@ -264,8 +264,15 @@ export function getAggregateAdapter(mailboxes: ResolvedMailbox[]): MailAdapter {
         requested[mailbox.mailboxId] = cursor?.tokens[mailbox.mailboxId] ?? undefined;
       }
 
+      const perMailbox =
+        active.length <= 1
+          ? max
+          : max === undefined
+            ? 25
+            : Math.max(15, Math.min(max, Math.ceil((max * 1.5) / Math.min(active.length, 4))));
+
       const fan = await fanOut(active, (mailbox, adapter) =>
-        adapter.listMessages(folder, requested[mailbox.mailboxId], max),
+        adapter.listMessages(folder, requested[mailbox.mailboxId], perMailbox),
       );
       return mergePage(fan, cursor, requested);
     },

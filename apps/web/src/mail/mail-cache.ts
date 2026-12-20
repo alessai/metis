@@ -16,7 +16,7 @@ import type { SummaryCard } from "@/mail/summary-catalog";
 import type { MailboxScope, MailListState, SummaryPreviewThread } from "@/server/schema";
 import type { Email, MailFolder } from "@/types/mail";
 
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 40;
 
 type ListPage = Awaited<ReturnType<typeof orpc.mail.messages.list>>;
 type SearchResult = Awaited<ReturnType<typeof orpc.mail.messages.search>>;
@@ -28,9 +28,25 @@ const NO_ERRORS: NonNullable<ListPage["mailboxErrors"]> = [];
 
 const removals = new Map<string, number | null>();
 
+export function refreshUnreadCounts() {
+  void refreshQueries(rpc.mail.messages.unreadCounts.key());
+}
+
+export function useWorkspaceUnreadCounts(workspaceSlug: string | null | undefined) {
+  return useQuery(
+    rpc.mail.messages.unreadCounts.queryOptions({
+      input: { workspaceSlug: workspaceSlug ?? "" },
+      enabled: Boolean(workspaceSlug),
+      staleTime: 25_000,
+      refetchInterval: 60_000,
+    }),
+  ).data;
+}
+
 function refreshMessageRows() {
   void refreshQueries(rpc.mail.labels.getMap.key());
   void refreshQueries(rpc.mail.readLater.key());
+  refreshUnreadCounts();
 }
 
 export function refreshMessageRowsAfter(request?: Promise<unknown>) {
